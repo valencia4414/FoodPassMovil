@@ -38,11 +38,9 @@ interface DashboardSummary {
     ficha: string;
     es_beneficiario: boolean;
   };
-  total_pedidos: number;
+  total_canjes: number;
   almuerzos_disponibles: number;
   almuerzos_total_mes: number;
-  pedido_activo_id: number | null;
-  pedido_activo_estado: string | null;
   ultimos_canjes: TransactionItem[];
 }
 
@@ -81,7 +79,7 @@ export default function DashboardScreen() {
   // Variables calculadas dinámicas
   const rawName = userData?.name || summary?.user?.name || 'Beneficiario';
   const firstName = rawName.split(' ')[0] || 'Beneficiario';
-  const totalPedidos = summary?.total_pedidos ?? 0;
+  const totalCanjes = summary?.total_canjes ?? 0;
   const almuerzosDisp = summary?.almuerzos_disponibles ?? 22;
   const almuerzosTotal = summary?.almuerzos_total_mes ?? 22;
 
@@ -179,7 +177,7 @@ export default function DashboardScreen() {
               <Text style={styles.statBadge}>Registrados</Text>
             </View>
             <Text style={styles.statLabel}>CANJES REALIZADOS</Text>
-            <Text style={styles.statNumber}>{totalPedidos}</Text>
+            <Text style={styles.statNumber}>{totalCanjes}</Text>
           </View>
 
           <View style={[styles.statCard, styles.statCardDark]}>

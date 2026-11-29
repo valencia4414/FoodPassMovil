@@ -16,6 +16,7 @@ import NotificationModal from './feedback/NotificationModal';
 
 import { useNavigation } from '@react-navigation/native';
 import { useAuth } from '../../context/AuthContext';
+import { useNotifications } from '../../context/NotificationsContext';
 
 interface HeaderProps {
   title: string;
@@ -38,6 +39,7 @@ export default function Header({
   const insets = useSafeAreaInsets();
 
   const { userData } = useAuth();
+  const { enabled: notificationsEnabled, unreadCount } = useNotifications();
 
 
   const [modalVisible, setModalVisible] = useState(false);
@@ -146,17 +148,19 @@ export default function Header({
             )}
 
 
-            {/* Botón de notificaciones */}
-            <TouchableOpacity 
-              style={styles.iconButton} 
-              activeOpacity={0.7}
-              onPress={() => setModalVisible(true)}
-            >
-              <View style={styles.notifWrapper}>
-                <MaterialIcons name="notifications" size={24} color={Colors.onBackground} />
-                <View style={styles.notifDot} />
-              </View>
-            </TouchableOpacity>
+            {/* Botón de notificaciones (solo visible cuando están habilitadas) */}
+            {notificationsEnabled && (
+              <TouchableOpacity
+                style={styles.iconButton}
+                activeOpacity={0.7}
+                onPress={() => setModalVisible(true)}
+              >
+                <View style={styles.notifWrapper}>
+                  <MaterialIcons name="notifications" size={24} color={Colors.onBackground} />
+                  {unreadCount > 0 && <View style={styles.notifDot} />}
+                </View>
+              </TouchableOpacity>
+            )}
 
             <TouchableOpacity
               style={styles.avatar}
@@ -169,10 +173,12 @@ export default function Header({
       )}
 
       {/* El Modal de Notificaciones */}
-      <NotificationModal 
-        visible={modalVisible} 
-        onClose={() => setModalVisible(false)} 
-      />
+      {notificationsEnabled && (
+        <NotificationModal
+          visible={modalVisible}
+          onClose={() => setModalVisible(false)}
+        />
+      )}
 
    
     </View>
@@ -236,28 +242,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surfaceContainerLow,
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  cartWrapper: {
-    position: 'relative',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  cartBadge: {
-    position: 'absolute',
-    top: -5,
-    right: -7,
-    backgroundColor: Colors.primaryContainer,
-    minWidth: 17,
-    height: 17,
-    borderRadius: 8.5,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 3,
-  },
-  cartBadgeText: {
-    color: Colors.onPrimaryContainer,
-    fontSize: 9,
-    fontWeight: '800',
   },
   notifWrapper: {
     position: 'relative',

@@ -29,11 +29,8 @@ import SwitchField from '../components/shared/selection/SwitchField';
 import FavoriteLocationsModal from '../components/shared/selection/FavoriteLocationsModal';
 import SoporteChatScreen from './SoporteChatScreen';
 import { useAuth } from '../context/AuthContext';
+import { useNotifications } from '../context/NotificationsContext';
 import { apiClient } from '../services/apiClient';
-import {
-  getPushNotificationsEnabled,
-  setPushNotificationsEnabled,
-} from '../services/pushNotificationService';
 
 // Tipo para los items del menú de configuración
 type SettingItem = {
@@ -49,7 +46,6 @@ type SettingItem = {
 
 
 export default function PerfilScreen() {
-  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [chatVisible, setChatVisible] = useState(false);
   const [favModalVisible, setFavModalVisible] = useState(false);
 
@@ -58,27 +54,11 @@ export default function PerfilScreen() {
   const navigation = useNavigation<any>();
 
   const { logout, userData, updateUser } = useAuth();
-
-
-  useEffect(() => {
-    getPushNotificationsEnabled()
-      .then(setNotificationsEnabled)
-      .catch((error) => {
-        console.error('[PerfilScreen] No se pudo cargar la preferencia push:', error);
-      });
-  }, []);
+  const { enabled: notificationsEnabled, setEnabled: setNotificationsEnabled } = useNotifications();
 
   const handleNotificationsToggle = async (enabled: boolean) => {
     try {
-      const isEnabled = await setPushNotificationsEnabled(enabled);
-      setNotificationsEnabled(isEnabled);
-
-      if (enabled && !isEnabled) {
-        Alert.alert(
-          'Notificaciones no habilitadas',
-          'Activa los permisos de notificación del dispositivo para recibir avisos de tus canjes.'
-        );
-      }
+      await setNotificationsEnabled(enabled);
     } catch (error) {
       console.error('[PerfilScreen] No se pudo actualizar la preferencia push:', error);
       Alert.alert(
@@ -104,7 +84,6 @@ export default function PerfilScreen() {
   // Estados para el Modal de Edición de Información Personal (T11)
   const [personalInfoModalVisible, setPersonalInfoModalVisible] = useState(false);
   const [editName, setEditName] = useState('');
-  const [editTelefono, setEditTelefono] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [editSuccess, setEditSuccess] = useState<string | null>(null);
@@ -112,7 +91,6 @@ export default function PerfilScreen() {
   // Variables calculadas de visualización
   const userName: string = profileData?.name || userData?.name || 'Beneficiario';
   const userEmail: string = profileData?.email || userData?.email || 'beneficiario@sena.edu.co';
-  const userPhone: string = profileData?.telefono || (userData as any)?.telefono || 'No registrado';
   const userFicha: string = profileData?.ficha || (userData as any)?.ficha || '';
   const userDocumento: string = profileData?.documento || (userData as any)?.documento || '';
   const isBeneficiario: boolean =
@@ -151,7 +129,6 @@ export default function PerfilScreen() {
             name: u.name,
             email: u.email,
             role: u.role,
-            telefono: u.telefono,
             membresia: u.membresia,
           } as any);
         }
@@ -173,9 +150,7 @@ export default function PerfilScreen() {
 
   const handleOpenEditModal = () => {
     const currentName = profileData?.name || userData?.name || '';
-    const currentTel = profileData?.telefono || (userData as any)?.telefono || '';
     setEditName(currentName);
-    setEditTelefono(currentTel);
     setEditError(null);
     setEditSuccess(null);
     setPersonalInfoModalVisible(true);
@@ -186,7 +161,6 @@ export default function PerfilScreen() {
     setEditSuccess(null);
 
     const trimmedName = editName.trim();
-    const trimmedTel = editTelefono.trim();
 
     if (!trimmedName || trimmedName.length < 2) {
       setEditError('El nombre completo es obligatorio (mínimo 2 caracteres).');
@@ -197,20 +171,10 @@ export default function PerfilScreen() {
       return;
     }
 
-    if (trimmedTel) {
-      const digitsOnly = trimmedTel.replace(/\D/g, '');
-      const validCharsRegex = /^[+]?[\d\s-]+$/;
-      if (!validCharsRegex.test(trimmedTel) || digitsOnly.length < 7 || digitsOnly.length > 15) {
-        setEditError('El número de teléfono debe tener entre 7 y 15 dígitos.');
-        return;
-      }
-    }
-
     setIsSaving(true);
     try {
       const response = await apiClient.put('/users/me', {
         name: trimmedName,
-        telefono: trimmedTel || null,
       });
 
       if (response.data && response.data.success) {
@@ -220,7 +184,6 @@ export default function PerfilScreen() {
         if (updateUserRef.current) {
           await updateUserRef.current({
             name: updated.name,
-            telefono: updated.telefono,
           } as any);
         }
 
@@ -246,7 +209,7 @@ export default function PerfilScreen() {
     {
       title: 'Mi Cuenta',
       items: [
-        { icon: 'person-outline', label: 'Información personal', description: `Tel: ${userPhone}`, type: 'arrow' },
+        { icon: 'person-outline', label: 'Información personal', type: 'arrow' },
         { icon: 'workspace-premium', label: 'Mi plan', description: `${userMembership} · Activo`, type: 'badge', badge: userMembership, badgeColor: Colors.primaryContainer },
         { icon: 'notifications-none', label: 'Notificaciones', type: 'toggle', value: notificationsEnabled },
         { icon: 'lock-outline', label: 'Seguridad', type: 'arrow' },
@@ -461,22 +424,6 @@ export default function PerfilScreen() {
                   onChangeText={setEditName}
                   placeholder="Tu nombre y apellido"
                   placeholderTextColor="#999"
-                  editable={!isSaving}
-                />
-              </View>
-            </View>
-
-            <View style={styles.formGroup}>
-              <Text style={styles.inputLabel}>TELÉFONO DE CONTACTO</Text>
-              <View style={styles.inputWrap}>
-                <MaterialIcons name="phone" size={20} color={Colors.onSurfaceVariant} style={styles.inputIcon} />
-                <TextInput
-                  style={styles.formInput}
-                  value={editTelefono}
-                  onChangeText={setEditTelefono}
-                  placeholder="Ej: +57 300 1234567"
-                  placeholderTextColor="#999"
-                  keyboardType="phone-pad"
                   editable={!isSaving}
                 />
               </View>

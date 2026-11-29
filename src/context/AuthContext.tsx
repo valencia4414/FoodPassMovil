@@ -25,7 +25,6 @@ export interface UserData {
   name: string;
   email: string;
   role: string;
-  telefono?: string | null;
   direccion?: string | null;
   avatar?: string;
   plan?: string;

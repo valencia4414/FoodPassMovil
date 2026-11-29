@@ -1,25 +1,58 @@
 // src/components/shared/feedback/NotificationModal.tsx
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Modal, View, Text, StyleSheet, TouchableOpacity, FlatList, Pressable } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Colors, BorderRadius, Typography, Shadows } from '../../../theme/colors';
+import { useNotifications, AppNotification } from '../../../context/NotificationsContext';
 
 interface NotificationModalProps {
   visible: boolean;
   onClose: () => void;
 }
 
-const NOTIFICATIONS = [
-  { id: '1', message: 'Tu pedido de carne con verduras está en camino.', time: 'Hace 5 min', icon: 'delivery-dining' },
-  { id: '2', message: '¡Tu pedido ya está listo para recoger!', time: 'Hace 15 min', icon: 'restaurant' },
-  { id: '3', message: 'El restaurante ha recibido tu orden.', time: 'Hace 1 hora', icon: 'check-circle' },
-];
+function getIconForType(tipo: string): keyof typeof MaterialIcons.glyphMap {
+  switch (tipo) {
+    case 'canje_exitoso':
+      return 'check-circle';
+    case 'canje_rechazado':
+      return 'cancel';
+    case 'menu':
+      return 'restaurant-menu';
+    default:
+      return 'notifications';
+  }
+}
+
+function formatRelativeTime(dateStr: string): string {
+  const date = new Date(dateStr);
+  if (isNaN(date.getTime())) return '';
+  const diffMs = Date.now() - date.getTime();
+  const diffMins = Math.floor(diffMs / 60000);
+  if (diffMins < 1) return 'Hace un momento';
+  if (diffMins < 60) return `Hace ${diffMins} min`;
+  const diffHours = Math.floor(diffMins / 60);
+  if (diffHours < 24) return `Hace ${diffHours} h`;
+  const diffDays = Math.floor(diffHours / 24);
+  return `Hace ${diffDays} día${diffDays > 1 ? 's' : ''}`;
+}
 
 export default function NotificationModal({ visible, onClose }: NotificationModalProps) {
+  const { enabled, notifications, refresh, markAllAsRead } = useNotifications();
+
+  useEffect(() => {
+    if (visible && enabled) {
+      void refresh().then(() => markAllAsRead());
+    }
+  }, [visible, enabled, refresh, markAllAsRead]);
+
+  if (!enabled) {
+    return null;
+  }
+
   return (
     <Modal visible={visible} transparent animationType="fade">
       <Pressable style={styles.overlay} onPress={onClose}>
-        <View style={styles.modalContent}>
+        <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
           <View style={styles.header}>
             <Text style={Typography.titleLg}>Notificaciones</Text>
             <TouchableOpacity onPress={onClose}>
@@ -27,23 +60,35 @@ export default function NotificationModal({ visible, onClose }: NotificationModa
             </TouchableOpacity>
           </View>
 
-          <FlatList
-            data={NOTIFICATIONS}
-            keyExtractor={(item) => item.id}
-            renderItem={({ item }) => (
-              <View style={styles.notifItem}>
-                <View style={styles.iconBadge}>
-                  <MaterialIcons name={item.icon as any} size={20} color={Colors.primary} />
+          {notifications.length === 0 ? (
+            <View style={styles.emptyState}>
+              <MaterialIcons name="notifications-none" size={40} color={Colors.onSurfaceVariant} />
+              <Text style={styles.emptyText}>No tienes notificaciones aún</Text>
+            </View>
+          ) : (
+            <FlatList
+              data={notifications}
+              keyExtractor={(item: AppNotification) => String(item.id)}
+              renderItem={({ item }) => (
+                <View style={styles.notifItem}>
+                  <View style={styles.iconBadge}>
+                    <MaterialIcons
+                      name={getIconForType(item.tipo)}
+                      size={20}
+                      color={item.tipo === 'canje_rechazado' ? Colors.error : Colors.primary}
+                    />
+                  </View>
+                  <View style={styles.textContainer}>
+                    {item.titulo ? <Text style={styles.title}>{item.titulo}</Text> : null}
+                    <Text style={styles.message}>{item.mensaje}</Text>
+                    <Text style={styles.time}>{formatRelativeTime(item.created_at)}</Text>
+                  </View>
                 </View>
-                <View style={styles.textContainer}>
-                  <Text style={styles.message}>{item.message}</Text>
-                  <Text style={styles.time}>{item.time}</Text>
-                </View>
-              </View>
-            )}
-            ItemSeparatorComponent={() => <View style={styles.separator} />}
-          />
-        </View>
+              )}
+              ItemSeparatorComponent={() => <View style={styles.separator} />}
+            />
+          )}
+        </Pressable>
       </Pressable>
     </Modal>
   );
@@ -71,6 +116,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 20,
   },
+  emptyState: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 32,
+    gap: 10,
+  },
+  emptyText: {
+    ...Typography.bodyMd,
+    color: Colors.onSurfaceVariant,
+  },
   notifItem: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -86,6 +141,7 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   textContainer: { flex: 1 },
+  title: { ...Typography.titleSm, color: Colors.onSurface, fontWeight: '700', marginBottom: 2 },
   message: { ...Typography.bodyMd, color: Colors.onSurface },
   time: { ...Typography.labelMd, color: Colors.onSurfaceVariant, marginTop: 4 },
   separator: {
