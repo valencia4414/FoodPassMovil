@@ -1,5 +1,5 @@
 // src/screens/SecurityScreen.tsx
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -12,13 +12,16 @@ import {
   ActivityIndicator,
   Alert,
   Platform,
+  KeyboardAvoidingView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import * as SecureStore from 'expo-secure-store';
 import { Colors, BorderRadius } from '../theme/colors';
 import { apiClient } from '../services/apiClient';
+import { authService } from '../services/authService';
 import { useAuth } from '../context/AuthContext';
+import PasswordField from '../components/shared/inputs/PasswordField';
 
 const AUTO_LOGOUT_KEY = 'foodpass_auto_logout_30m';
 
@@ -63,6 +66,108 @@ const SecurityScreen = ({ navigation }: any) => {
   const [historyModalVisible, setHistoryModalVisible] = useState(false);
 
   const [autoLogoutEnabled, setAutoLogoutEnabled] = useState(false);
+
+  // Estado del formulario en línea para cambiar contraseña (Acceso y Cuenta)
+  const [showPasswordForm, setShowPasswordForm] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
+  const collapseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (collapseTimerRef.current) {
+        clearTimeout(collapseTimerRef.current);
+      }
+    };
+  }, []);
+
+  const resetPasswordForm = () => {
+    setNewPassword('');
+    setConfirmPassword('');
+    setPasswordError(null);
+    setPasswordSuccess(null);
+  };
+
+  const handleTogglePasswordForm = () => {
+    if (collapseTimerRef.current) {
+      clearTimeout(collapseTimerRef.current);
+      collapseTimerRef.current = null;
+    }
+    setShowPasswordForm((prev) => {
+      const next = !prev;
+      if (!next) {
+        resetPasswordForm();
+      } else {
+        setPasswordError(null);
+        setPasswordSuccess(null);
+      }
+      return next;
+    });
+  };
+
+  const hasMinLength = newPassword.length >= 8;
+  const hasUpperCase = /[A-Z]/.test(newPassword);
+  const hasLowerCase = /[a-z]/.test(newPassword);
+  const hasSpecialChar = /[^A-Za-z0-9\s]/.test(newPassword);
+  const doPasswordsMatch = newPassword.length > 0 && newPassword === confirmPassword;
+
+  const passwordRules = [
+    { label: 'Mínimo 8 caracteres', valid: hasMinLength },
+    { label: 'Al menos una letra mayúscula', valid: hasUpperCase },
+    { label: 'Al menos una letra minúscula', valid: hasLowerCase },
+    { label: 'Al menos un carácter especial (@, #, $, !, *)', valid: hasSpecialChar },
+    { label: 'Las contraseñas coinciden', valid: doPasswordsMatch },
+  ];
+
+  const handleChangePassword = async () => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+
+    setPasswordError(null);
+    setPasswordSuccess(null);
+
+    if (!hasMinLength) {
+      setPasswordError('La nueva contraseña debe tener mínimo 8 caracteres.');
+      return;
+    }
+    if (!hasUpperCase) {
+      setPasswordError('La nueva contraseña debe incluir al menos una letra mayúscula.');
+      return;
+    }
+    if (!hasLowerCase) {
+      setPasswordError('La nueva contraseña debe incluir al menos una letra minúscula.');
+      return;
+    }
+    if (!hasSpecialChar) {
+      setPasswordError('La nueva contraseña debe incluir al menos un carácter especial (ej: @, #, $, !, *).');
+      return;
+    }
+    if (!doPasswordsMatch) {
+      setPasswordError('La confirmación no coincide con la nueva contraseña.');
+      return;
+    }
+
+    setIsChangingPassword(true);
+    try {
+      const res = await authService.changePassword(newPassword);
+      setNewPassword('');
+      setConfirmPassword('');
+      setPasswordSuccess(res?.message || '¡Contraseña actualizada correctamente!');
+
+      collapseTimerRef.current = setTimeout(() => {
+        setShowPasswordForm(false);
+        setPasswordSuccess(null);
+      }, 1800);
+    } catch (err: any) {
+      setPasswordError(err?.message || 'No se pudo actualizar la contraseña.');
+    } finally {
+      setIsChangingPassword(false);
+    }
+  };
 
   const loadAutoLogoutPref = useCallback(async () => {
     try {
@@ -158,6 +263,7 @@ const SecurityScreen = ({ navigation }: any) => {
     hasSwitch,
     switchValue,
     onSwitchChange,
+    rightIcon = 'chevron-right',
   }: any) => (
     <TouchableOpacity
       style={styles.optionItem}
@@ -182,7 +288,7 @@ const SecurityScreen = ({ navigation }: any) => {
           thumbColor={Colors.surfaceContainerLowest}
         />
       ) : (
-        <MaterialIcons name="chevron-right" size={24} color={Colors.onSurfaceVariant} />
+        <MaterialIcons name={rightIcon} size={24} color={Colors.onSurfaceVariant} />
       )}
     </TouchableOpacity>
   );
@@ -206,50 +312,158 @@ const SecurityScreen = ({ navigation }: any) => {
         <View style={{ width: 44 }} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* SECCIÓN 1: DISPOSITIVOS */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Dispositivos y Sesiones</Text>
-          <View style={styles.card}>
-            <SecurityOption
-              icon="devices"
-              title="Sesiones Activas"
-              subtitle={activeCountText}
-              onPress={() => {
-                void fetchSessions();
-                setSessionsModalVisible(true);
-              }}
-            />
-            <View style={styles.separator} />
-            <SecurityOption
-              icon="history"
-              title="Historial de Inicios"
-              subtitle="Fecha, hora y dispositivo de tus últimos accesos"
-              onPress={() => {
-                void fetchHistory();
-                setHistoryModalVisible(true);
-              }}
-            />
-          </View>
-        </View>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          {/* SECCIÓN 1: ACCESO Y CUENTA */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Acceso y Cuenta</Text>
+            <View style={styles.card}>
+              <SecurityOption
+                icon="lock-outline"
+                title="Cambiar Contraseña"
+                subtitle="Actualiza tu clave de acceso "
+                onPress={handleTogglePasswordForm}
+                rightIcon={showPasswordForm ? 'expand-less' : 'expand-more'}
+              />
 
-        {/* SECCIÓN 2: PRIVACIDAD */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Privacidad</Text>
-          <View style={styles.card}>
-            <SecurityOption
-              icon="timer"
-              title="Cierre automático por inactividad"
-              subtitle={autoLogoutEnabled ? 'Activado (30 minutos)' : 'Desactivado'}
-              hasSwitch
-              switchValue={autoLogoutEnabled}
-              onSwitchChange={handleToggleAutoLogout}
-            />
-          </View>
-        </View>
+              {showPasswordForm && (
+                <View style={styles.inlinePasswordContainer}>
+                  <View style={styles.inlineDivider} />
 
-        <Text style={styles.footerText}>FoodPass App v2.4.1 — Conexión segura</Text>
-      </ScrollView>
+                  {passwordError ? (
+                    <View style={styles.alertBoxError}>
+                      <MaterialIcons name="error-outline" size={18} color={Colors.error} />
+                      <Text style={styles.alertTextError}>{passwordError}</Text>
+                    </View>
+                  ) : null}
+
+                  {passwordSuccess ? (
+                    <View style={styles.alertBoxSuccess}>
+                      <MaterialIcons name="check-circle" size={18} color={Colors.tertiary} />
+                      <Text style={styles.alertTextSuccess}>{passwordSuccess}</Text>
+                    </View>
+                  ) : null}
+
+                  <PasswordField
+                    label="NUEVA CONTRASEÑA"
+                    placeholder="Mín. 8 caracteres, mayús., minús. y símbolo"
+                    value={newPassword}
+                    onChangeText={(text) => {
+                      setNewPassword(text);
+                      if (passwordError) setPasswordError(null);
+                    }}
+                  />
+
+                  <PasswordField
+                    label="CONFIRMAR NUEVA CONTRASEÑA"
+                    placeholder="Repite la nueva contraseña"
+                    value={confirmPassword}
+                    onChangeText={(text) => {
+                      setConfirmPassword(text);
+                      if (passwordError) setPasswordError(null);
+                    }}
+                  />
+
+                  <View style={styles.rulesRow}>
+                    {passwordRules.map((rule) => (
+                      <View key={rule.label} style={styles.ruleItem}>
+                        <MaterialIcons
+                          name={rule.valid ? 'check-circle' : 'radio-button-unchecked'}
+                          size={15}
+                          color={rule.valid ? Colors.tertiary : Colors.onSurfaceVariant}
+                        />
+                        <Text style={[styles.ruleText, rule.valid && styles.ruleTextValid]}>
+                          {rule.label}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+
+                  <View style={styles.formActionsRow}>
+                    <TouchableOpacity
+                      style={styles.cancelPasswordBtn}
+                      onPress={handleTogglePasswordForm}
+                      disabled={isChangingPassword}
+                      activeOpacity={0.75}
+                    >
+                      <Text style={styles.cancelPasswordBtnText}>Cancelar</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[
+                        styles.savePasswordBtn,
+                        isChangingPassword && styles.savePasswordBtnDisabled,
+                      ]}
+                      onPress={handleChangePassword}
+                      disabled={isChangingPassword}
+                      activeOpacity={0.85}
+                    >
+                      {isChangingPassword ? (
+                        <ActivityIndicator size="small" color={Colors.onPrimary} />
+                      ) : (
+                        <>
+                          <MaterialIcons name="check" size={18} color={Colors.onPrimary} />
+                          <Text style={styles.savePasswordBtnText}>Guardar</Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
+            </View>
+          </View>
+
+          {/* SECCIÓN 2: DISPOSITIVOS */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Dispositivos y Sesiones</Text>
+            <View style={styles.card}>
+              <SecurityOption
+                icon="devices"
+                title="Sesiones Activas"
+                subtitle={activeCountText}
+                onPress={() => {
+                  void fetchSessions();
+                  setSessionsModalVisible(true);
+                }}
+              />
+              <View style={styles.separator} />
+              <SecurityOption
+                icon="history"
+                title="Historial de Inicios"
+                subtitle="Fecha, hora y dispositivo de tus últimos accesos"
+                onPress={() => {
+                  void fetchHistory();
+                  setHistoryModalVisible(true);
+                }}
+              />
+            </View>
+          </View>
+
+          {/* SECCIÓN 3: PRIVACIDAD */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Privacidad</Text>
+            <View style={styles.card}>
+              <SecurityOption
+                icon="timer"
+                title="Cierre automático por inactividad"
+                subtitle={autoLogoutEnabled ? 'Activado (30 minutos)' : 'Desactivado'}
+                hasSwitch
+                switchValue={autoLogoutEnabled}
+                onSwitchChange={handleToggleAutoLogout}
+              />
+            </View>
+          </View>
+
+          <Text style={styles.footerText}>FoodPass App v2.4.1 — Conexión segura</Text>
+        </ScrollView>
+      </KeyboardAvoidingView>
 
       {/* MODAL: SESIONES ACTIVAS */}
       <Modal visible={sessionsModalVisible} transparent animationType="fade">
@@ -549,6 +763,100 @@ const styles = StyleSheet.create({
     color: Colors.onPrimary,
     fontWeight: '700',
     fontSize: 14,
+  },
+  inlinePasswordContainer: {
+    paddingHorizontal: 16,
+    paddingBottom: 16,
+  },
+  inlineDivider: {
+    height: 1,
+    backgroundColor: Colors.surfaceContainer,
+    marginBottom: 14,
+  },
+  alertBoxError: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: Colors.errorContainer,
+    borderRadius: BorderRadius.md,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 12,
+  },
+  alertTextError: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.onErrorContainer,
+  },
+  alertBoxSuccess: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: Colors.surfaceContainerLow,
+    borderRadius: BorderRadius.md,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 12,
+  },
+  alertTextSuccess: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.tertiary,
+  },
+  rulesRow: {
+    gap: 6,
+    marginBottom: 14,
+    paddingHorizontal: 2,
+  },
+  ruleItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  ruleText: {
+    fontSize: 12,
+    color: Colors.onSurfaceVariant,
+  },
+  ruleTextValid: {
+    color: Colors.tertiary,
+    fontWeight: '600',
+  },
+  formActionsRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  cancelPasswordBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: BorderRadius.xl,
+    backgroundColor: Colors.surfaceContainer,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cancelPasswordBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: Colors.onSurfaceVariant,
+  },
+  savePasswordBtn: {
+    flex: 1.4,
+    flexDirection: 'row',
+    gap: 6,
+    paddingVertical: 12,
+    borderRadius: BorderRadius.xl,
+    backgroundColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  savePasswordBtnDisabled: {
+    opacity: 0.7,
+  },
+  savePasswordBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: Colors.onPrimary,
   },
 });
 
