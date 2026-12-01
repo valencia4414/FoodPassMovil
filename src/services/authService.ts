@@ -73,4 +73,40 @@ export const authService = {
       throw new Error(message);
     }
   },
+
+  /**
+   * Cambia la contraseña del usuario autenticado sin requerir la contraseña actual.
+   * Intenta el endpoint principal y rutas REST equivalentes si alguna responde 404.
+   */
+  async changePassword(newPassword: string): Promise<ApiResponse> {
+    const payload = { newPassword };
+    const candidates: Array<{ method: 'put' | 'post'; url: string }> = [
+      { method: 'put', url: '/auth/change-password' },
+      { method: 'post', url: '/auth/change-password' },
+      { method: 'put', url: '/users/me/password' },
+      { method: 'put', url: '/security/change-password' },
+    ];
+
+    for (const candidate of candidates) {
+      try {
+        const response = await apiClient.request<ApiResponse>({
+          method: candidate.method,
+          url: candidate.url,
+          data: payload,
+        });
+        return response.data;
+      } catch (error: any) {
+        if (error?.response?.status === 404) {
+          continue;
+        }
+        const message =
+          error?.response?.data?.message ||
+          error?.message ||
+          'No se pudo actualizar la contraseña.';
+        throw new Error(message);
+      }
+    }
+
+    throw new Error('El servicio para cambiar contraseña no está disponible en el servidor.');
+  },
 };
