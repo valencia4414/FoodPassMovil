@@ -10,7 +10,6 @@ export interface Platillo {
   id: string | number;
   nombre: string; // O name
   description: string;
-  price: string | number;
   image: string;
   category: string;
   disponible?: boolean;

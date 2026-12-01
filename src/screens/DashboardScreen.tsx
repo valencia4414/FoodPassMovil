@@ -17,7 +17,6 @@ import Header from '../components/shared/Header';
 import { Colors, BorderRadius } from '../theme/colors';
 import { apiClient } from '../services/apiClient';
 import { useAuth } from '../context/AuthContext';
-import PedidoStatusTracker from '../components/PedidoStatusTracker';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -39,11 +38,9 @@ interface DashboardSummary {
     ficha: string;
     es_beneficiario: boolean;
   };
-  total_pedidos: number;
+  total_canjes: number;
   almuerzos_disponibles: number;
   almuerzos_total_mes: number;
-  pedido_activo_id: number | null;
-  pedido_activo_estado: string | null;
   ultimos_canjes: TransactionItem[];
 }
 
@@ -82,10 +79,9 @@ export default function DashboardScreen() {
   // Variables calculadas dinámicas
   const rawName = userData?.name || summary?.user?.name || 'Beneficiario';
   const firstName = rawName.split(' ')[0] || 'Beneficiario';
-  const totalPedidos = summary?.total_pedidos ?? 0;
+  const totalCanjes = summary?.total_canjes ?? 0;
   const almuerzosDisp = summary?.almuerzos_disponibles ?? 22;
   const almuerzosTotal = summary?.almuerzos_total_mes ?? 22;
-  const activeOrderId = summary?.pedido_activo_id;
 
   const transactions = summary?.ultimos_canjes || [];
   const filteredTransactions = transactions.filter((t) =>
@@ -99,7 +95,6 @@ export default function DashboardScreen() {
         <Header
           title="Panel Principal"
           showSearch
-          showCart={false}
           onSearchPress={() => setIsSearching(true)}
         />
 
@@ -181,8 +176,8 @@ export default function DashboardScreen() {
               </View>
               <Text style={styles.statBadge}>Registrados</Text>
             </View>
-            <Text style={styles.statLabel}>PEDIDOS REALIZADOS</Text>
-            <Text style={styles.statNumber}>{totalPedidos}</Text>
+            <Text style={styles.statLabel}>CANJES REALIZADOS</Text>
+            <Text style={styles.statNumber}>{totalCanjes}</Text>
           </View>
 
           <View style={[styles.statCard, styles.statCardDark]}>

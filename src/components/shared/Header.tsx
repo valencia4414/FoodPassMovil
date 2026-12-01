@@ -13,15 +13,16 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Colors, Typography, BorderRadius } from '../../theme/colors';
 import NotificationModal from './feedback/NotificationModal';
-import CartModal from './CartModal';
+
 import { useNavigation } from '@react-navigation/native';
 import { useAuth } from '../../context/AuthContext';
-import { useCart } from '../../context/CartContext';
+import { useNotifications } from '../../context/NotificationsContext';
 
 interface HeaderProps {
   title: string;
   showSearch?: boolean;
-  showCart?: boolean;
+  showBack?: boolean;
+  onBack?: () => void;
   onSearchPress?: () => void;
   onSearchTextChange?: (text: string) => void;
 }
@@ -29,7 +30,8 @@ interface HeaderProps {
 export default function Header({
   title,
   showSearch = false,
-  showCart = false,
+  showBack = false,
+  onBack,
   onSearchPress,
   onSearchTextChange,
 }: HeaderProps) {
@@ -37,10 +39,11 @@ export default function Header({
   const insets = useSafeAreaInsets();
 
   const { userData } = useAuth();
-  const { totalItems } = useCart();
+  const { enabled: notificationsEnabled, unreadCount } = useNotifications();
+
 
   const [modalVisible, setModalVisible] = useState(false);
-  const [cartVisible, setCartVisible] = useState(false);
+
   const [isSearching, setIsSearching] = useState(false);
   const [searchText, setSearchText] = useState('');
   const debounceTimer = useRef<any>(null);
@@ -111,6 +114,16 @@ export default function Header({
       ) : (
         <>
           {/* MODO NORMAL: Logo + acciones */}
+          {showBack && (
+            <TouchableOpacity
+              style={styles.backButton}
+              onPress={onBack ? onBack : () => navigation.goBack()}
+              activeOpacity={0.7}
+            >
+              <MaterialIcons name="arrow-back" size={24} color={Colors.onBackground} />
+            </TouchableOpacity>
+          )}
+
           <View style={styles.titleContainer}>
             <View style={styles.brandRow}>
               <Image 
@@ -134,37 +147,20 @@ export default function Header({
               </TouchableOpacity>
             )}
 
-            {/* Botón del Carrito con Badge Dinámico (T07) */}
-            {showCart && (
-              <TouchableOpacity 
-                style={styles.iconButton} 
+
+            {/* Botón de notificaciones (solo visible cuando están habilitadas) */}
+            {notificationsEnabled && (
+              <TouchableOpacity
+                style={styles.iconButton}
                 activeOpacity={0.7}
-                onPress={() => setCartVisible(true)}
+                onPress={() => setModalVisible(true)}
               >
-                <View style={styles.cartWrapper}>
-                  <MaterialIcons name="shopping-cart" size={22} color={Colors.onBackground} />
-                  {totalItems > 0 && (
-                    <View style={styles.cartBadge}>
-                      <Text style={styles.cartBadgeText}>
-                        {totalItems > 99 ? '99+' : totalItems}
-                      </Text>
-                    </View>
-                  )}
+                <View style={styles.notifWrapper}>
+                  <MaterialIcons name="notifications" size={24} color={Colors.onBackground} />
+                  {unreadCount > 0 && <View style={styles.notifDot} />}
                 </View>
               </TouchableOpacity>
             )}
-
-            {/* Botón de notificaciones */}
-            <TouchableOpacity 
-              style={styles.iconButton} 
-              activeOpacity={0.7}
-              onPress={() => setModalVisible(true)}
-            >
-              <View style={styles.notifWrapper}>
-                <MaterialIcons name="notifications" size={24} color={Colors.onBackground} />
-                <View style={styles.notifDot} />
-              </View>
-            </TouchableOpacity>
 
             <TouchableOpacity
               style={styles.avatar}
@@ -177,18 +173,14 @@ export default function Header({
       )}
 
       {/* El Modal de Notificaciones */}
-      <NotificationModal 
-        visible={modalVisible} 
-        onClose={() => setModalVisible(false)} 
-      />
-
-      {/* El Modal del Carrito de Compras */}
-      {showCart && (
-        <CartModal
-          visible={cartVisible}
-          onClose={() => setCartVisible(false)}
+      {notificationsEnabled && (
+        <NotificationModal
+          visible={modalVisible}
+          onClose={() => setModalVisible(false)}
         />
       )}
+
+   
     </View>
   );
 }
@@ -234,6 +226,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
+  backButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: Colors.surfaceContainerLow,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 10,
+  },
   iconButton: {
     width: 40,
     height: 40,
@@ -241,28 +242,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surfaceContainerLow,
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  cartWrapper: {
-    position: 'relative',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  cartBadge: {
-    position: 'absolute',
-    top: -5,
-    right: -7,
-    backgroundColor: Colors.primaryContainer,
-    minWidth: 17,
-    height: 17,
-    borderRadius: 8.5,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 3,
-  },
-  cartBadgeText: {
-    color: Colors.onPrimaryContainer,
-    fontSize: 9,
-    fontWeight: '800',
   },
   notifWrapper: {
     position: 'relative',
